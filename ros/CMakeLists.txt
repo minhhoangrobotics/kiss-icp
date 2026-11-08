@@ -45,6 +45,7 @@ find_package(rclcpp REQUIRED)
 find_package(rclcpp_components REQUIRED)
 find_package(rcutils REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(robot_sensor_common REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(std_srvs REQUIRED)
@@ -53,6 +54,7 @@ find_package(std_srvs REQUIRED)
 add_library(odometry_component SHARED src/OdometryServer.cpp)
 target_compile_features(odometry_component PUBLIC cxx_std_20)
 target_include_directories(odometry_component PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(odometry_component PUBLIC robot_sensor_common::scan_kinematics)
 target_link_libraries(
   odometry_component
   PRIVATE kiss_icp_pipeline

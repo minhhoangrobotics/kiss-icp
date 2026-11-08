@@ -26,6 +26,7 @@
 #include "kiss_icp/pipeline/KissICP.hpp"
 #include "kiss_icp/core/InertialPrediction.hpp"
 #include "kiss_icp/core/ContactDisplacement.hpp"
+#include "robot_sensor_common/scan_kinematics.hpp"
 
 // ROS 2
 #include <nav_msgs/msg/odometry.hpp>
@@ -82,6 +83,7 @@ private:
     std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
     std::unique_ptr<tf2_ros::Buffer> tf2_buffer_;
     std::unique_ptr<tf2_ros::TransformListener> tf2_listener_;
+    std::unique_ptr<robot_sensor_common::ScanKinematics> scan_kinematics_;
     bool invert_odom_tf_;
     bool publish_odom_tf_;
     bool publish_debug_clouds_;
@@ -95,6 +97,7 @@ private:
     mutable std::mutex sensor_queue_mutex_;
     std::condition_variable imu_arrived_;
     double imu_wait_timeout_ = 0.06;
+    double extrinsics_tf_wait_timeout_ = 0.12;
     bool use_imu_attitude_covariance_=false;
     double imu_attitude_model_noise_=0.001;
     std::optional<Eigen::Matrix3d> scan_imu_world_covariance_;

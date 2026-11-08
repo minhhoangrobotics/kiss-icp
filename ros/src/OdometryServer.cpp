@@ -81,6 +81,8 @@ OdometryServer::OdometryServer(const rclcpp::NodeOptions &options)
     sensor_callback_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
     rclcpp::SubscriptionOptions sensor_options;
     sensor_options.callback_group = sensor_callback_group_;
+    scan_kinematics_ = std::make_unique<robot_sensor_common::ScanKinematics>(
+        *this, sensor_options, false);
     pointcloud_sub_ = create_subscription<sensor_msgs::msg::PointCloud2>(
         // ICP can take longer than one scan period on the simulation host.
         // Keep the freshest scan instead of feeding stale scans to the graph.
@@ -116,6 +118,10 @@ OdometryServer::OdometryServer(const rclcpp::NodeOptions &options)
         throw std::invalid_argument("gravity_align_output requires an explicit base_frame for IMU extrinsics");
     use_inertial_translation_ = declare_parameter<bool>("inertial_prediction.enabled", false);
     imu_wait_timeout_ = declare_parameter<double>("inertial_prediction.imu_wait_timeout", 0.06);
+    extrinsics_tf_wait_timeout_ = declare_parameter<double>("extrinsics_tf_wait_timeout", 0.12);
+    if (!std::isfinite(extrinsics_tf_wait_timeout_) || extrinsics_tf_wait_timeout_ < 0.0 ||
+        extrinsics_tf_wait_timeout_ > 1.0)
+        throw std::invalid_argument("extrinsics_tf_wait_timeout must be between 0 and 1 seconds");
     if (!std::isfinite(imu_wait_timeout_) || imu_wait_timeout_ < 0.0)
         throw std::invalid_argument("inertial_prediction.imu_wait_timeout must be finite and nonnegative");
     inertial_prediction_.acceleration_noise = declare_parameter<double>("inertial_prediction.acceleration_noise", 0.2);
@@ -322,15 +328,27 @@ void OdometryServer::RegisterFrame(const sensor_msgs::msg::PointCloud2::ConstSha
     struct TimingExit {decltype(finish)& callback;~TimingExit(){callback();}} timing_exit{finish};
     Sophus::SE3d base_to_lidar;
     if (!base_frame_.empty() && base_frame_ != msg->header.frame_id) {
-        try {
-            const auto tf = tf2_buffer_->lookupTransform(
-                base_frame_, msg->header.frame_id, rclcpp::Time(msg->header.stamp),
-                rclcpp::Duration::from_seconds(0.06));
-            base_to_lidar = tf2::transformToSophus(tf);
-        } catch (const tf2::TransformException &error) {
-            RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000,
-                                 "Waiting for LiDAR TF at scan stamp: %s", error.what());
-            return;
+        if (scan_kinematics_->enabled()) {
+            const auto mount = scan_kinematics_->at(base_frame_, msg->header.frame_id,
+                rclcpp::Time(msg->header.stamp).seconds(), extrinsics_tf_wait_timeout_);
+            if (!mount) {
+                RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000,
+                    "Skipping LiDAR update: acquisition-time kinematics unavailable; "
+                    "check robot_description, static calibration and joint_states brackets");
+                return;
+            }
+            base_to_lidar = Sophus::SE3d(mount->rotation(), mount->translation());
+        } else {
+            try {
+                const auto tf = tf2_buffer_->lookupTransform(
+                    base_frame_, msg->header.frame_id, rclcpp::Time(msg->header.stamp),
+                    rclcpp::Duration::from_seconds(extrinsics_tf_wait_timeout_));
+                base_to_lidar = tf2::transformToSophus(tf);
+            } catch (const tf2::TransformException &error) {
+                RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000,
+                                     "Waiting for LiDAR TF at scan stamp: %s", error.what());
+                return;
+            }
         }
     }
     const auto leg_pose = (use_leg_prediction_ || use_leg_height_constraint_) ?
