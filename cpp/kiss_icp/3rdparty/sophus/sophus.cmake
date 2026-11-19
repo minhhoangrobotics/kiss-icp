@@ -25,5 +25,11 @@ set(SOPHUS_USE_BASIC_LOGGING ON CACHE BOOL "Don't use fmt for Sophus libraru")
 set(BUILD_SOPHUS_TESTS OFF CACHE BOOL "Don't build Sophus tests")
 set(BUILD_SOPHUS_EXAMPLES OFF CACHE BOOL "Don't build Sophus Examples")
 
-FetchContent_Declare(sophus SYSTEM URL https://github.com/strasdat/Sophus/archive/refs/tags/1.24.6.tar.gz)
+# Keep the upstream archive locally so configuring does not require GitHub access.
+# Source: https://codeload.github.com/strasdat/Sophus/tar.gz/refs/tags/1.24.6
+FetchContent_Declare(
+  sophus SYSTEM
+  URL "${CMAKE_CURRENT_LIST_DIR}/Sophus-1.24.6.tar.gz"
+  URL_HASH SHA256=3f3098bdac2c74d42a921dbfb0e5e4b23601739e35a1c1236c2807c399da960c
+)
 FetchContent_MakeAvailable(sophus)
